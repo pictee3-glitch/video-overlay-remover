@@ -29,6 +29,7 @@ select{width:100%;padding:12px;border-radius:10px;font-size:16px}
 
 <div class="card stage" id="stage">
 <video id="vid" controls playsinline></video>
+<div id="draw" style="position:absolute;inset:0;touch-action:none;cursor:crosshair"></div>
 <div class="box" id="box"></div>
 </div>
 
@@ -65,14 +66,14 @@ document.getElementById('file').onchange=e=>{
 };
 function pos(e){const r=vid.getBoundingClientRect();const t=e.touches?e.touches[0]:e;
   return{x:Math.max(0,Math.min(1,(t.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(t.clientY-r.top)/r.height))};}
-vid.addEventListener('pointerdown',e=>{if(!vid.src)return;start=pos(e);sel=null;});
-vid.addEventListener('pointermove',e=>{if(!start)return;const p=pos(e);
+document.getElementById('draw').addEventListener('pointerdown',e=>{if(!vid.src)return;start=pos(e);sel=null;});
+document.getElementById('draw').addEventListener('pointermove',e=>{if(!start)return;const p=pos(e);
   sel={x:Math.min(start.x,p.x),y:Math.min(start.y,p.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};
   const r=vid.getBoundingClientRect();
   box.style.display='block';
-  box.style.left=(sel.x*r.width)+'px';box.style.top=(sel.y*r.height)+'px';
+  const sr=stage.getBoundingClientRect();box.style.left=(r.left-sr.left+sel.x*r.width)+'px';box.style.top=(r.top-sr.top+sel.y*r.height)+'px';
   box.style.width=(sel.w*r.width)+'px';box.style.height=(sel.h*r.height)+'px';});
-vid.addEventListener('pointerup',()=>{start=null;if(sel&&sel.w>0.01&&sel.h>0.01){go.disabled=false;status.textContent='বাক্স ঠিক আছে, এবার Remove চাপুন';}});
+document.getElementById('draw').addEventListener('pointerup',()=>{start=null;if(sel&&sel.w>0.01&&sel.h>0.01){go.disabled=false;status.textContent='বাক্স ঠিক আছে, এবার Remove চাপুন';}});
 
 go.onclick=async()=>{
   const mode=document.getElementById('mode').value,pow=+document.getElementById('pow').value;
