@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Overlay Remover — PicTee</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0b1220;color:#e8eef7;padding:16px}
+.wrap{max-width:720px;margin:auto}h1{font-size:22px;text-align:center}
+.card{background:#131e33;border:1px solid #24365a;border-radius:16px;padding:16px;margin:14px 0}
+button{background:#0a7a4b;color:#fff;border:0;border-radius:12px;padding:14px 18px;font-size:16px;width:100%;cursor:pointer}
+button:disabled{opacity:.5}.row{display:flex;gap:10px}.row button{flex:1}
+video,canvas{width:100%;border-radius:12px;background:#000}
+.stage{position:relative}.box{position:absolute;border:3px solid #ffd23f;background:rgba(255,210,63,.25);display:none;touch-action:none}
+label{font-size:14px;color:#b9c7de}input[type=range]{width:100%}
+select{width:100%;padding:12px;border-radius:10px;font-size:16px}
+.small{font-size:13px;color:#93a7c4;text-align:center}
+#status{text-align:center;min-height:22px;color:#ffd23f}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🎬 Video Overlay Remover</h1>
+<p class="small">Video upload করুন → overlay-এর জায়গায় আঙুল দিয়ে বাক্স টানুন → Remove চাপুন। সব কাজ আপনার ফোনেই হয়, video কোথাও upload হয় না।</p>
+
+<div class="card">
+<input type="file" id="file" accept="video/*" style="width:100%">
+</div>
+
+<div class="card stage" id="stage">
+<video id="vid" controls playsinline></video>
+<div class="box" id="box"></div>
+</div>
+
+<div class="card">
+<label>পদ্ধতি</label>
+<select id="mode">
+<option value="blur">Blur (ঝাপসা করে ঢাকা)</option>
+<option value="pixel">Pixelate (মোজাইক)</option>
+<option value="black">কালো বাক্স</option>
+<option value="crop">Crop (ওই অংশ কেটে ফেলা — শুধু ধারে হলে)</option>
+</select>
+<label>শক্তি: <span id="powVal">30</span></label>
+<input type="range" id="pow" min="5" max="80" value="30">
+</div>
+
+<div class="card">
+<button id="go" disabled>✨ Overlay Remove করুন</button>
+<p id="status"></p>
+<canvas id="out" style="display:none"></canvas>
+<a id="dl" style="display:none"><button style="margin-top:10px;background:#b8860b">⬇️ Download Video</button></a>
+</div>
+<p class="small">Video Overlay Remover — PicTee-র তৈরি • ফ্রি, কোনো API key লাগে না</p>
+</div>
+
+<script>
+const vid=document.getElementById('vid'),box=document.getElementById('box'),stage=document.getElementById('stage');
+const go=document.getElementById('go'),status=document.getElementById('status');
+let sel=null,start=null;
+document.getElementById('pow').oninput=e=>document.getElementById('powVal').textContent=e.target.value;
+document.getElementById('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  vid.src=URL.createObjectURL(f);sel=null;box.style.display='none';go.disabled=true;
+  status.textContent='এবার overlay-এর ওপর বাক্স টানুন';
+};
+function pos(e){const r=vid.getBoundingClientRect();const t=e.touches?e.touches[0]:e;
+  return{x:Math.max(0,Math.min(1,(t.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(t.clientY-r.top)/r.height))};}
+vid.addEventListener('pointerdown',e=>{if(!vid.src)return;start=pos(e);sel=null;});
+vid.addEventListener('pointermove',e=>{if(!start)return;const p=pos(e);
+  sel={x:Math.min(start.x,p.x),y:Math.min(start.y,p.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};
+  const r=vid.getBoundingClientRect();
+  box.style.display='block';
+  box.style.left=(sel.x*r.width)+'px';box.style.top=(sel.y*r.height)+'px';
+  box.style.width=(sel.w*r.width)+'px';box.style.height=(sel.h*r.height)+'px';});
+vid.addEventListener('pointerup',()=>{start=null;if(sel&&sel.w>0.01&&sel.h>0.01){go.disabled=false;status.textContent='বাক্স ঠিক আছে, এবার Remove চাপুন';}});
+
+go.onclick=async()=>{
+  const mode=document.getElementById('mode').value,pow=+document.getElementById('pow').value;
+  const W=vid.videoWidth,H=vid.videoHeight;
+  const canvas=document.getElementById('out');canvas.style.display='block';
+  let cw=W,ch=H,cx=0,cy=0;
+  if(mode==='crop'){
+    // crop away the side containing the box
+    if(sel.y+sel.h/2>0.5){ch=Math.floor(H*sel.y);}else{cy=Math.floor(H*(sel.y+sel.h));ch=H-cy;}
+  }
+  canvas.width=cw;canvas.height=ch;
+  const ctx=canvas.getContext('2d');
+  const stream=canvas.captureStream(30);
+  try{
+    const vs=vid.captureStream?vid.captureStream():vid.mozCaptureStream();
+    vs.getAudioTracks().forEach(t=>stream.addTrack(t));
+  }catch(e){}
+  const mime=MediaRecorder.isTypeSupported('video/mp4')?'video/mp4':'video/webm';
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000});
+  const chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{
+    const blob=new Blob(chunks,{type:mime});
+    const a=document.getElementById('dl');
+    a.href=URL.createObjectURL(blob);
+    a.download='overlay-removed.'+(mime.includes('mp4')?'mp4':'webm');
+    a.style.display='block';
+    status.textContent='✅ হয়ে গেছে! Download করুন';
+    go.disabled=false;
+  };
+  go.disabled=true;document.getElementById('dl').style.display='none';
+  vid.pause();vid.currentTime=0;
+  await new Promise(r=>vid.onseeked=r);
+  rec.start();
+  await vid.play();
+  const tmp=document.createElement('canvas');
+  function draw(){
+    if(vid.ended||vid.paused&&vid.currentTime>=vid.duration-0.05){rec.stop();return;}
+    ctx.drawImage(vid,cx,cy,cw,ch,0,0,cw,ch);
+    if(mode!=='crop'&&sel){
+      const x=sel.x*W,y=sel.y*H,w=sel.w*W,h=sel.h*H;
+      if(mode==='black'){ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);}
+      else if(mode==='pixel'){
+        const s=Math.max(2,Math.round(pow/4));
+        tmp.width=Math.max(1,w/s);tmp.height=Math.max(1,h/s);
+        tmp.getContext('2d').drawImage(vid,x,y,w,h,0,0,tmp.width,tmp.height);
+        ctx.imageSmoothingEnabled=false;ctx.drawImage(tmp,0,0,tmp.width,tmp.height,x,y,w,h);ctx.imageSmoothingEnabled=true;
+      }else{
+        ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+        ctx.filter=`blur(${pow}px)`;ctx.drawImage(vid,0,0,W,H);ctx.restore();ctx.filter='none';
+      }
+    }
+    status.textContent='⏳ কাজ চলছে... '+Math.round(vid.currentTime/vid.duration*100)+'%';
+    requestAnimationFrame(draw);
+  }
+  draw();
+};
+</script>
+</body>
+</html>
